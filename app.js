@@ -36,82 +36,127 @@ $('exportCsv').onclick=()=>{let rows=[['TT','NỘI DUNG CÔNG VIỆC','VĂN BẢ
 $('printTasks').onclick=()=>window.print();
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(session?.user)await start(session.user)})();
 
-// ===== BO SUNG XUAT BAO CAO TONG QUAN =====
-function addOverviewExportButtons() {
-  const metrics = document.getElementById('metrics');
-  if (!metrics || document.getElementById('exportOverviewWord')) return;
 
-  const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:10px;margin:12px 0;flex-wrap:wrap';
-  bar.innerHTML = `
-    <button id="exportOverviewWord" type="button">Xuất Word tổng quan</button>
-    <button id="printOverviewPDF" type="button">In / lưu PDF tổng quan</button>
-  `;
-  metrics.insertAdjacentElement('afterend', bar);
+function overviewReportHtml(){
+ const escR = s => String(s ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const colors = {
+  red:['#B42318','#FFFFFF'],
+  green:['#16803C','#FFFFFF'],
+  yellow:['#F4C542','#382500'],
+  purple:['#6941C6','#FFFFFF'],
+  orange:['#C65D0A','#FFFFFF'],
+  gray:['#667085','#FFFFFF']
+ };
 
-  document.getElementById('exportOverviewWord').onclick = function () {
-    const important = tasks.filter(t => {
-      const status = due(t)[1];
-      return ['red', 'yellow', 'purple'].includes(status);
-    });
+ const done = tasks.filter(t=>t.status==='Đã hoàn thành').length;
+ const doing = tasks.filter(t=>t.status==='Đang thực hiện').length;
+ const overdue = tasks.filter(t=>due(t)[1]==='red').length;
 
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
-      ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
-    );
+ const metrics = [
+  ['TỔNG NHIỆM VỤ',tasks.length],
+  ['ĐÃ HOÀN THÀNH',done],
+  ['ĐANG THỰC HIỆN',doing],
+  ['QUÁ HẠN',overdue]
+ ];
 
-    const rows = important.map((t, i) => {
-      const [label, color] = due(t);
-      const bg = {
-        red:'#fce4e4',
-        yellow:'#fff2cc',
-        purple:'#e4dfec'
-      }[color] || '#eeeeee';
+ const metricHtml = metrics.map(([name,value])=>
+  `<td class="metric"><b>${name}</b><div class="number">${value}</div></td>`
+ ).join('');
 
-      return `<tr>
-        <td>${i + 1}</td>
-        <td>${esc(t.title)}<br>
-          <b style="background:${bg};padding:3px">${esc(label)}</b>
-        </td>
-        <td>${esc(t.agency)}</td>
-        <td>${esc(dateFmt(t.deadline))}</td>
-        <td>${esc(t.status)}<br>${esc(t.result || '')}</td>
-      </tr>`;
-    }).join('');
+ // Xuất TOÀN BỘ nhiệm vụ, không lọc theo phân loại
+ const rows = tasks.map((t,i)=>{
+  const [label,color] = due(t);
+  const [bg,fg] = colors[color] || colors.gray;
 
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
-    <style>
-      @page{size:A4 landscape;margin:1.5cm}
-      body{font-family:"Times New Roman";font-size:11pt}
-      h2{text-align:center}
-      table{width:100%;border-collapse:collapse}
-      th,td{border:1px solid #777;padding:7px}
-      th{background:#d9e2f3}
-    </style></head><body>
-    <h2>ĐẢNG ỦY XÃ LA LAY</h2>
-    <h2>DANH SÁCH NHIỆM VỤ CẦN QUAN TÂM</h2>
-    <table>
-      <tr><th>TT</th><th>NỘI DUNG / PHÂN LOẠI</th>
-      <th>CƠ QUAN CHỦ TRÌ</th><th>THỜI HẠN</th><th>KẾT QUẢ</th></tr>
-      ${rows}
-    </table></body></html>`;
+  return `<tr>
+   <td class="center">${i+1}</td>
+   <td><b>${escR(t.title)}</b><br>
+    <span class="tag" style="background:${bg};color:${fg}">
+     ${escR(label)}
+    </span>
+   </td>
+   <td>${escR(t.document_ref || '—')}</td>
+   <td>${escR(t.agency || '—')}</td>
+   <td class="center">${escR(dateFmt(t.deadline))}</td>
+   <td>${escR(t.status || 'Chưa cập nhật')}
+    ${t.progress!=null?' · '+escR(t.progress)+'%':''}
+    <br>${escR(t.result || 'Chưa cập nhật kết quả')}
+   </td>
+  </tr>`;
+ }).join('');
 
-    const blob = new Blob(['\ufeff', html], {
-      type:'application/msword;charset=utf-8'
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Tong_quan_nhiem_vu_La_Lay.doc';
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1500);
-  };
-
-  document.getElementById('printOverviewPDF').onclick = function () {
-    window.print();
-  };
+ return `<!doctype html>
+ <html><head><meta charset="utf-8">
+ <title>Báo cáo nhiệm vụ Đảng ủy xã La Lay</title>
+ <style>
+ @page{size:A4 landscape;margin:1.2cm}
+ body{font-family:"Times New Roman",serif;font-size:11pt;color:#111}
+ h1{text-align:center;font-size:16pt;margin:4px}
+ .sub{text-align:center;font-style:italic;margin:8px 0 16px}
+ table{width:100%;border-collapse:collapse}
+ .metric{border:1.5px solid #555;text-align:center;padding:9px;width:25%;background:#E9EDF3}
+ .number{font-size:19pt;font-weight:bold;margin-top:5px}
+ th{background:#263F60;color:white;border:1px solid #333;padding:8px;text-align:center}
+ td{border:1px solid #777;padding:7px;vertical-align:top}
+ tr:nth-child(even){background:#F3F5F8}
+ .center{text-align:center}
+ .tag{display:inline-block;padding:4px 8px;margin-top:5px;font-weight:bold;border-radius:3px}
+ .note{font-size:9pt;margin-top:12px;font-style:italic}
+ </style></head><body>
+ <h1>ĐẢNG ỦY XÃ LA LAY</h1>
+ <h1>BẢNG TỔNG HỢP THEO DÕI, ĐÔN ĐỐC NHIỆM VỤ</h1>
+ <p class="sub">Tổng hợp toàn bộ nhiệm vụ trên hệ thống</p>
+ <table><tr>${metricHtml}</tr></table>
+ <br>
+ <table>
+ <thead><tr>
+ <th style="width:4%">TT</th>
+ <th style="width:31%">NỘI DUNG CÔNG VIỆC</th>
+ <th style="width:16%">VĂN BẢN GIAO</th>
+ <th style="width:15%">CƠ QUAN CHỦ TRÌ</th>
+ <th style="width:10%">THỜI HẠN</th>
+ <th style="width:24%">KẾT QUẢ</th>
+ </tr></thead>
+ <tbody>${rows || '<tr><td colspan="6" class="center">Chưa có nhiệm vụ.</td></tr>'}</tbody>
+ </table>
+ <p class="note">Tổng số nhiệm vụ xuất: ${tasks.length}. Trạng thái phân loại được lấy theo dữ liệu và quy tắc hiện có của phần mềm.</p>
+ </body></html>`;
 }
 
+function addOverviewExportButtons(){
+ const metrics=$('metrics');
+ if(!metrics || $('exportOverviewWord')) return;
+
+ const bar=document.createElement('div');
+ bar.style.cssText='display:flex;gap:10px;flex-wrap:wrap;margin:12px 0';
+ bar.innerHTML=`
+ <button id="exportOverviewWord" type="button">Xuất Word đầy đủ nhiệm vụ</button>
+ <button id="printOverviewPdf" type="button" class="secondary">In / lưu PDF đầy đủ nhiệm vụ</button>`;
+ metrics.insertAdjacentElement('afterend',bar);
+
+ $('exportOverviewWord').onclick=()=>{
+  const blob=new Blob(['\ufeff',overviewReportHtml()],{
+   type:'application/msword;charset=utf-8'
+  });
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download='Bang_tong_hop_day_du_nhiem_vu_La_Lay.doc';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1500);
+ };
+
+ $('printOverviewPdf').onclick=()=>{
+  const w=window.open('','_blank');
+  if(!w){
+   alert('Trình duyệt đang chặn cửa sổ in. Hãy cho phép cửa sổ bật lên.');
+   return;
+  }
+  w.document.open();
+  w.document.write(overviewReportHtml());
+  w.document.close();
+  w.onload=()=>{w.focus();w.print();};
+ };
+}
 addOverviewExportButtons();
-const overviewObserver = new MutationObserver(addOverviewExportButtons);
-overviewObserver.observe(document.body, {childList:true, subtree:true});
-// ===== KET THUC BO SUNG =====
+
