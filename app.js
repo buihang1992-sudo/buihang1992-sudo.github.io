@@ -35,3 +35,83 @@ $('cancel').onclick=()=>$('dlg').close();$('refresh').onclick=async()=>{try{awai
 $('exportCsv').onclick=()=>{let rows=[['TT','NỘI DUNG CÔNG VIỆC','VĂN BẢN GIAO','CƠ QUAN CHỦ TRÌ','THỜI HẠN','KẾT QUẢ'],...tasks.map((t,i)=>[i+1,t.title,t.document_ref,t.agency,t.deadline,t.result])];let csv='\ufeff'+rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='Danh_sach_nhiem_vu_La_Lay.csv';a.click();URL.revokeObjectURL(a.href)};
 $('printTasks').onclick=()=>window.print();
 (async()=>{const {data:{session}}=await sb.auth.getSession();if(session?.user)await start(session.user)})();
+
+// ===== BO SUNG XUAT BAO CAO TONG QUAN =====
+function addOverviewExportButtons() {
+  const metrics = document.getElementById('metrics');
+  if (!metrics || document.getElementById('exportOverviewWord')) return;
+
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;gap:10px;margin:12px 0;flex-wrap:wrap';
+  bar.innerHTML = `
+    <button id="exportOverviewWord" type="button">Xuất Word tổng quan</button>
+    <button id="printOverviewPDF" type="button">In / lưu PDF tổng quan</button>
+  `;
+  metrics.insertAdjacentElement('afterend', bar);
+
+  document.getElementById('exportOverviewWord').onclick = function () {
+    const important = tasks.filter(t => {
+      const status = due(t)[1];
+      return ['red', 'yellow', 'purple'].includes(status);
+    });
+
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+      ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
+    );
+
+    const rows = important.map((t, i) => {
+      const [label, color] = due(t);
+      const bg = {
+        red:'#fce4e4',
+        yellow:'#fff2cc',
+        purple:'#e4dfec'
+      }[color] || '#eeeeee';
+
+      return `<tr>
+        <td>${i + 1}</td>
+        <td>${esc(t.title)}<br>
+          <b style="background:${bg};padding:3px">${esc(label)}</b>
+        </td>
+        <td>${esc(t.agency)}</td>
+        <td>${esc(dateFmt(t.deadline))}</td>
+        <td>${esc(t.status)}<br>${esc(t.result || '')}</td>
+      </tr>`;
+    }).join('');
+
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8">
+    <style>
+      @page{size:A4 landscape;margin:1.5cm}
+      body{font-family:"Times New Roman";font-size:11pt}
+      h2{text-align:center}
+      table{width:100%;border-collapse:collapse}
+      th,td{border:1px solid #777;padding:7px}
+      th{background:#d9e2f3}
+    </style></head><body>
+    <h2>ĐẢNG ỦY XÃ LA LAY</h2>
+    <h2>DANH SÁCH NHIỆM VỤ CẦN QUAN TÂM</h2>
+    <table>
+      <tr><th>TT</th><th>NỘI DUNG / PHÂN LOẠI</th>
+      <th>CƠ QUAN CHỦ TRÌ</th><th>THỜI HẠN</th><th>KẾT QUẢ</th></tr>
+      ${rows}
+    </table></body></html>`;
+
+    const blob = new Blob(['\ufeff', html], {
+      type:'application/msword;charset=utf-8'
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Tong_quan_nhiem_vu_La_Lay.doc';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  };
+
+  document.getElementById('printOverviewPDF').onclick = function () {
+    window.print();
+  };
+}
+
+addOverviewExportButtons();
+const overviewObserver = new MutationObserver(addOverviewExportButtons);
+overviewObserver.observe(document.body, {childList:true, subtree:true});
+// ===== KET THUC BO SUNG =====
